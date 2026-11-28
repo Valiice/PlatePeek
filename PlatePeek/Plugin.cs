@@ -24,8 +24,6 @@ public sealed class Plugin : IDalamudPlugin
     public DesignProbe Probe { get; }
     public FavoritesService Favorites { get; }
 
-    private readonly ConfigWindow configWindow;
-
     public Action? SelfTestRequested { get; set; }
 
     public Plugin(IDalamudPluginInterface pluginInterface)
@@ -34,14 +32,11 @@ public sealed class Plugin : IDalamudPlugin
 
         Config = Services.PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
 
-        configWindow = new ConfigWindow(Config);
-        WindowSystem.AddWindow(configWindow);
-
         Capture = new CaptureService();
         Unlocks = new UnlockService();
         Resolver = new SheetResolver(Unlocks);
 
-        Inspector = new InspectorWindow();
+        Inspector = new InspectorWindow(Config);
         WindowSystem.AddWindow(Inspector);
 
         Diagnostics = new DiagnosticsService(Config, Capture, Resolver);
@@ -83,7 +78,7 @@ public sealed class Plugin : IDalamudPlugin
         Inspector.OnCopyLook = view =>
         {
             ImGui.SetClipboardText(LookCodec.Encode(view.Snapshot));
-            Services.ChatGui.Print("[PlatePeek] Look code copied - design and portrait in one string.");
+            Services.ChatGui.Print("[PlatePeek] Look code copied - design, portrait and gear in one string.");
         };
         Inspector.OnImportDesign = view =>
         {
@@ -99,7 +94,7 @@ public sealed class Plugin : IDalamudPlugin
                 Services.ChatGui.Print("[PlatePeek] Clipboard does not contain a look code, design code or portrait preset.");
                 return;
             }
-            Inspector.Present(Resolver.Resolve(LookCodec.ToSnapshot(decoded.Value.Design, decoded.Value.Portrait)));
+            Inspector.Present(Resolver.Resolve(LookCodec.ToSnapshot(decoded.Value.Design, decoded.Value.Portrait, decoded.Value.Gear)));
             Services.ChatGui.Print("[PlatePeek] Pasted look loaded. Use the Import buttons to apply it.");
         };
 
@@ -179,10 +174,14 @@ public sealed class Plugin : IDalamudPlugin
             return;
         }
 
-        configWindow.Toggle();
+        OnOpenConfigUi();
     }
 
-    private void OnOpenConfigUi() => configWindow.Toggle();
+    private void OnOpenConfigUi()
+    {
+        Inspector.ShowSettings = true;
+        Inspector.IsOpen = true;
+    }
 
     private void OnOpenMainUi() => Inspector.Toggle();
 
