@@ -2,6 +2,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Components;
 using Dalamud.Interface.Textures;
+using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
 using PlatePeek.Core;
@@ -10,7 +11,11 @@ namespace PlatePeek.Windows;
 
 public class InspectorWindow : Window
 {
+    private const float DockGap = 8;
+
     private readonly CaptureRouter router = new();
+    private readonly Configuration config;
+    private System.Numerics.Vector2 size;
     private float kofiButtonWidth;
     private bool dockPending;
     private string favoriteName = "";
@@ -37,8 +42,11 @@ public class InspectorWindow : Window
     public Action<string>? OnLoadFavorite;
     public Action<string>? OnDeleteFavorite;
 
-    public InspectorWindow() : base("PlatePeek###PlatePeekInspector")
+    public bool ShowSettings { get; set; }
+
+    public InspectorWindow(Configuration config) : base("PlatePeek###PlatePeekInspector", ImGuiWindowFlags.NoTitleBar)
     {
+        this.config = config;
         this.SizeConstraints = new WindowSizeConstraints
         {
             MinimumSize = new System.Numerics.Vector2(380, 300),
@@ -60,34 +68,67 @@ public class InspectorWindow : Window
 
     public override void PreDraw()
     {
+        Theme.PushWindow();
         Position = null;
         if (!Pinned && !dockPending)
             return;
 
+        // Sticks to the plate: on its right, or on its left when that would run off screen.
         var addon = Services.GameGui.GetAddonByName("CharaCard");
         if (!addon.IsNull && addon.IsVisible)
         {
-            Position = new System.Numerics.Vector2(addon.X + addon.ScaledWidth + 8, addon.Y);
+            var gap = DockGap * ImGuiHelpers.GlobalScale;
+            var right = addon.X + addon.ScaledWidth + gap;
+            var left = addon.X - gap - size.X;
+            var fitsRight = right + size.X <= ImGuiHelpers.MainViewport.Size.X;
+            Position = new System.Numerics.Vector2(fitsRight || left < 0 ? right : left, addon.Y);
             PositionCondition = ImGuiCond.Always;
         }
     }
 
-    public override void PostDraw() => dockPending = false;
+    public override void PostDraw()
+    {
+        dockPending = false;
+        Theme.PopWindow();
+    }
 
     public override void Draw()
     {
+        size = ImGui.GetWindowSize();
+        using var colors = ImRaii.PushColor(ImGuiCol.FrameBg, Theme.Track)
+            .Push(ImGuiCol.FrameBgHovered, Theme.Hover)
+            .Push(ImGuiCol.CheckMark, Theme.Amber)
+            .Push(ImGuiCol.Text, Theme.Bright)
+            .Push(ImGuiCol.Button, Theme.Track)
+            .Push(ImGuiCol.ButtonHovered, Theme.Hover)
+            .Push(ImGuiCol.ButtonActive, Theme.Pressed)
+            .Push(ImGuiCol.Header, Theme.Track)
+            .Push(ImGuiCol.HeaderHovered, Theme.Hover)
+            .Push(ImGuiCol.HeaderActive, Theme.Pressed)
+            .Push(ImGuiCol.Tab, System.Numerics.Vector4.Zero)
+            .Push(ImGuiCol.TabHovered, Theme.Hover)
+            .Push(ImGuiCol.TabActive, Theme.Pressed)
+            .Push(ImGuiCol.Separator, Theme.Track)
+            .Push(ImGuiCol.PopupBg, Theme.Background);
+        using var rounding = ImRaii.PushStyle(ImGuiStyleVar.FrameRounding, 5 * ImGuiHelpers.GlobalScale)
+            .Push(ImGuiStyleVar.TabRounding, 5 * ImGuiHelpers.GlobalScale)
+            .Push(ImGuiStyleVar.PopupRounding, 6 * ImGuiHelpers.GlobalScale);
+        DrawHeader();
+        if (ShowSettings)
+            DrawSettings();
+
         if (view == null)
         {
-            ImGui.TextUnformatted("No plate captured yet. Open someone's adventurer plate.");
+            ImGui.TextColored(Theme.Muted, "No plate captured yet. Open someone's adventurer plate.");
             DrawFavorites();
             return;
         }
 
         var s = view.Snapshot;
 
-        ImGui.TextUnformatted($"{s.Name} @ {s.WorldName}");
+        ImGui.TextColored(Theme.Bright, $"{s.Name} @ {s.WorldName}");
         ImGui.SameLine();
-        ImGui.TextDisabled($"Lv{s.Level} {view.JobName}" + (view.TitleName.Length > 0 ? $" <{view.TitleName}>" : ""));
+        ImGui.TextColored(Theme.Muted, $"Lv{s.Level} {view.JobName}" + (view.TitleName.Length > 0 ? $" <{view.TitleName}>" : ""));
         var style = ImGui.GetStyle();
         var pinWidth = ImGui.GetFrameHeight() + style.ItemInnerSpacing.X + ImGui.CalcTextSize("Pin").X;
         var clusterWidth = pinWidth + (kofiButtonWidth > 0 ? kofiButtonWidth + style.ItemSpacing.X : 0);
@@ -105,19 +146,20 @@ public class InspectorWindow : Window
         }
         kofiButtonWidth = ImGui.GetItemRectSize().X;
         if (s.WasResetDueToFantasia)
-            ImGui.TextColored(new System.Numerics.Vector4(1f, 0.7f, 0.2f, 1f), "Plate was reset by Fantasia.");
+            ImGui.TextColored(Theme.Amber, "Plate was reset by Fantasia.");
 
         if (router.CanSwitch && ImGui.SmallButton($"Switch to {router.Stashed!.Snapshot.Name}"))
             router.Switch();
 
         DrawRecentAndFavorites();
-        DrawActionButtons();
+        DrawShareButtons();
         ImGui.Separator();
 
         if (ImGui.BeginTabBar("PlatePeekTabs"))
         {
             if (ImGui.BeginTabItem("Design"))
             {
+                DrawDesignActions();
                 DrawOwnershipSummary(view.DesignItems, "design pieces");
                 DrawItemTable("design", view.DesignItems);
                 ImGui.Spacing();
@@ -127,6 +169,7 @@ public class InspectorWindow : Window
 
             if (ImGui.BeginTabItem("Portrait"))
             {
+                DrawPortraitActions();
                 DrawOwnershipSummary(view.PortraitItems, "portrait pieces");
                 DrawItemTable("portrait", view.PortraitItems);
                 ImGui.Spacing();
@@ -179,14 +222,105 @@ public class InspectorWindow : Window
         }
     }
 
-    private void DrawActionButtons()
+    private void DrawHeader()
+    {
+        ImGui.TextColored(Theme.Muted, "PLATEPEEK");
+
+        // No title bar, so the header buttons are ours.
+        var style = ImGui.GetStyle();
+        var cog = FontAwesomeIcon.Cog.ToIconString();
+        var times = FontAwesomeIcon.Times.ToIconString();
+        ImGui.PushFont(UiBuilder.IconFont);
+        var width = ImGui.CalcTextSize(cog).X + ImGui.CalcTextSize(times).X + (style.FramePadding.X * 4) + style.ItemSpacing.X;
+        ImGui.PopFont();
+        ImGui.SameLine(ImGui.GetContentRegionMax().X - width);
+        if (Theme.HeaderButton(cog, "Settings"))
+            ShowSettings = !ShowSettings;
+        ImGui.SameLine();
+        if (Theme.HeaderButton(times, "Hide. /platepeek show brings it back."))
+            IsOpen = false;
+    }
+
+    private void DrawSettings()
+    {
+        Toggle("Auto-open inspector when viewing a plate", config.AutoOpen, v => config.AutoOpen = v, null);
+        using (ImRaii.Disabled(!config.AutoOpen))
+        {
+            ImGui.Indent();
+            Toggle("Don't auto-open for my own plate", config.IgnoreOwnPlate, v => config.IgnoreOwnPlate = v, null);
+            Toggle("Open next to the plate window", config.DockToPlate, v => config.DockToPlate = v,
+                "Places the inspector beside the plate each time it auto-opens: on the right, or on the left when the right would run off screen.");
+            ImGui.Unindent();
+        }
+        Toggle("Write debug dumps", config.DebugDumps, v => config.DebugDumps = v,
+            "Saves each captured plate as JSON in the plugin config folder (dumps/). Newest 20 are kept.");
+        ImGui.Dummy(new System.Numerics.Vector2(0, 4 * ImGuiHelpers.GlobalScale));
+    }
+
+    private void Toggle(string label, bool value, Action<bool> set, string? tooltip)
+    {
+        if (ImGui.Checkbox(label, ref value))
+        {
+            set(value);
+            config.Save();
+        }
+
+        if (tooltip != null && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip(tooltip);
+    }
+
+    private static void RowLabel(string text)
+    {
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Theme.Muted, text);
+        ImGui.SameLine(58 * ImGuiHelpers.GlobalScale);
+    }
+
+    private void DrawShareButtons()
     {
         if (view == null)
             return;
 
-        if (ImGui.Button("Copy portrait preset"))
-            OnCopyPreset?.Invoke(view);
+        RowLabel("SHARE");
+        if (ImGui.Button("Copy look code"))
+            OnCopyLook?.Invoke(view);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Copies design, portrait and gear list as one code. Other PlatePeek users paste it to see and import this look.\nGear is for viewing and Try on; it is not equipped.");
         ImGui.SameLine();
+        if (ImGui.Button("Copy as text"))
+            OnCopyText?.Invoke(view);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Copies the plate as a readable list of its pieces.");
+        ImGui.SameLine();
+        if (ImGui.Button("Paste code"))
+            OnPasteLook?.Invoke();
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Loads a look code, design code or Portrait Helper preset from your clipboard into this window.");
+    }
+
+    private void DrawDesignActions()
+    {
+        if (view == null)
+            return;
+
+        var designEditorOpen = IsDesignEditorOpen?.Invoke() ?? false;
+        using (ImRaii.Disabled(!designEditorOpen))
+        {
+            if (ImGui.Button("Import into my design editor"))
+                OnImportDesign?.Invoke(view);
+        }
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip(designEditorOpen
+                ? "Applies this design to your open editor. Check the preview and hit Save after."
+                : "Open your plate design editor first: your plate > Edit Plate > Edit Design.");
+        ImGui.Spacing();
+    }
+
+    private void DrawPortraitActions()
+    {
+        if (view == null)
+            return;
+
         var editorOpen = IsBannerEditorOpen?.Invoke() ?? false;
         using (ImRaii.Disabled(!editorOpen))
         {
@@ -198,33 +332,16 @@ public class InspectorWindow : Window
                 ? $"Applies {view.Snapshot.Name}'s captured portrait to your open editor."
                 : "Open your own portrait editor first:\nyour plate > Edit Plate > Portrait > Edit (plate portrait),\nor Portraits list > Edit (gearset portrait).\nThe import lands in whichever editor you opened; hit Save after.");
         ImGui.SameLine();
-        if (ImGui.Button("Copy as text"))
-            OnCopyText?.Invoke(view);
-
-        if (ImGui.Button("Copy look code"))
-            OnCopyLook?.Invoke(view);
+        if (ImGui.Button("Copy preset"))
+            OnCopyPreset?.Invoke(view);
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Copies design and portrait as one code. Other PlatePeek users paste it to see and import this look.");
-        ImGui.SameLine();
-        if (ImGui.Button("Paste code"))
-            OnPasteLook?.Invoke();
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Loads a look code, design code or Portrait Helper preset from your clipboard into this window.");
-        ImGui.SameLine();
-        var designEditorOpen = IsDesignEditorOpen?.Invoke() ?? false;
-        using (ImRaii.Disabled(!designEditorOpen))
-        {
-            if (ImGui.Button("Import design"))
-                OnImportDesign?.Invoke(view);
-        }
-        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip(designEditorOpen
-                ? "Applies this design to your open editor. Check the preview and hit Save after."
-                : "Open your plate design editor first: your plate > Edit Plate > Edit Design.");
+            ImGui.SetTooltip("Copies the portrait as a preset code for Portrait Helper.");
+        ImGui.Spacing();
     }
 
     private void DrawRecentAndFavorites()
     {
+        RowLabel("SAVED");
         if (router.History.Count > 1)
         {
             ImGui.SetNextItemWidth(170);
@@ -301,7 +418,7 @@ public class InspectorWindow : Window
         var unchecked_ = items.Count - known.Count;
         var suffix = unchecked_ > 0 ? $" ({unchecked_} unchecked)" : "";
         if (missing.Count == 0)
-            ImGui.TextColored(new System.Numerics.Vector4(0.3f, 1f, 0.3f, 1f), $"You own all {known.Count} {what}.{suffix}");
+            ImGui.TextColored(Theme.Green, $"You own all {known.Count} {what}.{suffix}");
         else
             ImGui.TextWrapped($"You own {known.Count - missing.Count} of {known.Count} {what}{suffix}. Missing: {string.Join(", ", missing)}");
         ImGui.Spacing();
@@ -389,18 +506,15 @@ public class InspectorWindow : Window
 
     private static void DrawStatusCell(ResolvedItem item)
     {
-        if (item.Unlocked == true)
+        var (text, color) = item.Unlocked switch
         {
-            ImGui.TextColored(new System.Numerics.Vector4(0.3f, 1f, 0.3f, 1f), "Owned");
-            return;
-        }
+            true => ("owned", Theme.Green),
+            false => ("missing", Theme.Red),
+            _ => ("?", Theme.Muted),
+        };
+        Theme.Pill(text, color);
 
-        if (item.Unlocked == false)
-            ImGui.TextColored(new System.Numerics.Vector4(1f, 0.4f, 0.4f, 1f), "Missing");
-        else
-            ImGui.TextDisabled("?");
-
-        if (ImGui.IsItemHovered())
+        if (item.Unlocked != true && ImGui.IsItemHovered())
         {
             var lines = new List<string>();
             if (item.Unlocked == null)
