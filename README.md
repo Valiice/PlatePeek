@@ -29,7 +29,7 @@ Buttons at the top of the window:
 - Copy portrait preset: copies a preset string compatible with HaselTweaks' Portrait Helper. Paste it into Portrait Helper, save it for later, or share it with friends.
 - Import into my portrait editor: applies the captured pose, animation frame, camera, lighting and expression directly into your open portrait editor, plus background/frame/accent if you own them (locked items are skipped and listed in chat). Hit Save and it's yours. Works with both the plate portrait (Edit Plate menu) and gearset portraits (Portraits list). Plays nice with Photobooth for fine-tuning afterwards.
 - Copy as text: a readable summary of the plate for recreating it by hand.
-- Copy look code: design layers and portrait settings as one shareable string.
+- Copy look code: design layers, portrait settings and the gear list (with dyes and glasses) as one shareable string. Gear is shown for reference and Try on; it is not equipped on import.
 - Paste code: loads a look code, a design code or a Portrait Helper preset from your clipboard into the inspector, with names and ownership resolved, so you can inspect it and use the Import buttons on it.
 - Import design: writes the design layers into your open Edit Design window (locked or unknown layers are skipped). Hit Save to keep it.
 
