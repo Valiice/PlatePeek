@@ -44,7 +44,7 @@ public class InspectorWindow : Window
 
     public bool ShowSettings { get; set; }
 
-    public InspectorWindow(Configuration config) : base("PlatePeek###PlatePeekInspector", ImGuiWindowFlags.NoTitleBar)
+    public InspectorWindow(Configuration config) : base("PlatePeek###PlatePeekInspector", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse)
     {
         this.config = config;
         this.SizeConstraints = new WindowSizeConstraints
@@ -159,16 +159,19 @@ public class InspectorWindow : Window
         {
             if (ImGui.BeginTabItem("Design"))
             {
+                ImGui.BeginChild("body");
                 DrawDesignActions();
                 DrawOwnershipSummary(view.DesignItems, "design pieces");
                 DrawItemTable("design", view.DesignItems);
                 ImGui.Spacing();
                 ImGui.TextUnformatted($"Invert Portrait Placement: {(s.InvertPortraitPlacement ? "Yes" : "No")}");
+                ImGui.EndChild();
                 ImGui.EndTabItem();
             }
 
             if (ImGui.BeginTabItem("Portrait"))
             {
+                ImGui.BeginChild("body");
                 DrawPortraitActions();
                 DrawOwnershipSummary(view.PortraitItems, "portrait pieces");
                 DrawItemTable("portrait", view.PortraitItems);
@@ -186,11 +189,13 @@ public class InspectorWindow : Window
                 ImGui.Separator();
                 ImGui.TextUnformatted("Gear");
                 DrawItemTable("gear", view.GearItems, showCategory: false);
+                ImGui.EndChild();
                 ImGui.EndTabItem();
             }
 
             if (ImGui.BeginTabItem("Profile"))
             {
+                ImGui.BeginChild("body");
                 ImGui.TextUnformatted($"Favored job: {view.PreferredJobName}");
                 if (view.GrandCompanyName.Length > 0)
                     ImGui.TextUnformatted($"Grand Company: {view.GrandCompanyName} (rank {s.GcRank})");
@@ -215,6 +220,7 @@ public class InspectorWindow : Window
                         }
                     }
                 }
+                ImGui.EndChild();
                 ImGui.EndTabItem();
             }
 
