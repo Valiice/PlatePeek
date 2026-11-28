@@ -15,11 +15,11 @@ public static class PortraitPresetCodec
         writer.Write(p.CameraPositionX);
         writer.Write(p.CameraPositionY);
         writer.Write(p.CameraPositionZ);
-        writer.Write(p.CameraPositionW);
+        writer.Write(Half.One); // the game's own editor writes 1 here; plate data carries 0
         writer.Write(p.CameraTargetX);
         writer.Write(p.CameraTargetY);
         writer.Write(p.CameraTargetZ);
-        writer.Write(p.CameraTargetW);
+        writer.Write(Half.One); // the game's own editor writes 1 here; plate data carries 0
         writer.Write(p.ImageRotation);
         writer.Write(p.CameraZoom);
         writer.Write(p.BannerTimeline);

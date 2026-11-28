@@ -11,7 +11,7 @@ public class LookCodecTests
         TopBorder = 95,
         InvertPortraitPlacement = true,
         Decorations = [689, 682],
-        Portrait = new PortraitSnapshot { BannerTimeline = 305, CameraZoom = 100, BannerBg = 71, CameraPositionX = (Half)1.5f },
+        Portrait = new PortraitSnapshot { BannerTimeline = 305, CameraZoom = 100, BannerBg = 71, CameraPositionX = (Half)1.5f, CameraPositionW = Half.One, CameraTargetW = Half.One },
     };
 
     [Fact]
@@ -34,6 +34,21 @@ public class LookCodecTests
         var portrait = LookCodec.Decode(" " + PortraitPresetCodec.Encode(Sample().Portrait) + "\n");
         Assert.Null(portrait?.Design);
         Assert.Equal(Sample().Portrait, portrait?.Portrait);
+    }
+
+    [Fact]
+    public void RoundTrip_CarriesGear_AndOldReadersStillGetThePortrait()
+    {
+        var sample = Sample() with { Gear = [new GearPiece { ItemId = 40001, Stain0 = 3, Stain1 = 7 }, new GearPiece { ItemId = 12 }], Glasses0 = 5, Glasses1 = 9, GearClassJobId = 31 };
+        var code = LookCodec.Encode(sample);
+        var decoded = LookCodec.Decode(code)!.Value;
+        var s = LookCodec.ToSnapshot(decoded.Design, decoded.Portrait, decoded.Gear);
+        Assert.Equal(sample.Gear, s.Gear);
+        Assert.Equal((5, 9, 31), (s.Glasses0, s.Glasses1, s.GearClassJobId));
+
+        // Releases without gear support read the part behind the dot as a plain preset.
+        Assert.Equal(sample.Portrait, PortraitPresetCodec.Decode(code.Split('.', 2)[1]));
+        Assert.Null(LookCodec.Decode(code[..^8])!.Value.Gear);
     }
 
     [Theory]

@@ -5,6 +5,14 @@ namespace PlatePeek.Tests;
 
 public class PortraitPresetCodecTests
 {
+    [Fact]
+    public void Encode_WritesOneForCameraPadding_LikeTheGameEditor()
+    {
+        var raw = Convert.FromBase64String(PortraitPresetCodec.Encode(new PortraitSnapshot()));
+        Assert.Equal(new byte[] { 0x00, 0x3C }, raw[12..14]);
+        Assert.Equal(new byte[] { 0x00, 0x3C }, raw[20..22]);
+    }
+
     private static PortraitSnapshot Sample() => new()
     {
         CameraPositionX = (Half)1.5f, CameraPositionY = (Half)(-0.25f), CameraPositionZ = (Half)3.0f, CameraPositionW = (Half)1.0f,

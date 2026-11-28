@@ -82,7 +82,7 @@ public sealed class DiagnosticsService
         Services.Log.Info("[SELFTEST] starting");
         Check("codec round-trip", () =>
         {
-            var sample = new PortraitSnapshot { BannerTimeline = 305, CameraZoom = 100, BannerBg = 1, BannerFrame = 2, BannerDecoration = 3 };
+            var sample = new PortraitSnapshot { BannerTimeline = 305, CameraZoom = 100, BannerBg = 1, BannerFrame = 2, BannerDecoration = 3, CameraPositionW = Half.One, CameraTargetW = Half.One };
             return PortraitPresetCodec.Decode(PortraitPresetCodec.Encode(sample)) == sample;
         });
         Check("sheets load", () =>
