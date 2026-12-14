@@ -68,6 +68,12 @@ PlatePeek only reads data the game client already received to display the plate.
 - After a direct import, the editor's dropdown labels may show stale names until touched. The rendered portrait and saved values are correct.
 - Ownership marks show "?" until the unlock cache is first built (open any plate/portrait editor once).
 
+## Help and support
+
+Questions, bug reports and ideas are welcome on Discord: [join Vali's Plugins](https://discord.gg/YkzcRQ4Ynf).
+
+The plugin is free and stays free. If you want to say thanks, you can [buy me a coffee on Ko-fi](https://ko-fi.com/valiice). A donation is only a thank-you and buys nothing extra.
+
 ## License & Copyright
 
 Copyright © 2026 Valiice
