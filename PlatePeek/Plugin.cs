@@ -26,6 +26,9 @@ public sealed class Plugin : IDalamudPlugin
 
     public Action? SelfTestRequested { get; set; }
 
+    private readonly DevBridge devBridge;
+    private readonly ChangelogWindow changelogWindow;
+
     public Plugin(IDalamudPluginInterface pluginInterface)
     {
         pluginInterface.Create<Services>();
@@ -36,8 +39,22 @@ public sealed class Plugin : IDalamudPlugin
         Unlocks = new UnlockService();
         Resolver = new SheetResolver(Unlocks);
 
+        var current = typeof(Plugin).Assembly.GetName().Version ?? new Version();
+        var all = LoadChangelog();
+        // Dev builds keep the csproj version, so notes for the next release would otherwise be hidden.
+        var releases = pluginInterface.IsDev ? all : Changelog.Shipped(all, current);
+        var seenUpTo = releases.Select(r => r.Version).Append(current).Max()!;
+        changelogWindow = new ChangelogWindow(releases, Config, () => MarkSeen(Config, seenUpTo));
+
         Inspector = new InspectorWindow(Config);
         WindowSystem.AddWindow(Inspector);
+        WindowSystem.AddWindow(changelogWindow);
+
+        var unseen = Changelog.Unseen(releases, Config.LastSeenVersion, freshInstall: pluginInterface.Reason == PluginLoadReason.Installer);
+        if (unseen.Count > 0)
+            changelogWindow.Show(unseen);
+        else
+            MarkSeen(Config, seenUpTo);
 
         Diagnostics = new DiagnosticsService(Config, Capture, Resolver);
         SelfTestRequested = Diagnostics.RunSelfTest;
@@ -147,6 +164,38 @@ public sealed class Plugin : IDalamudPlugin
         {
             HelpMessage = "Open PlatePeek settings. \"/platepeek show\" toggles the inspector. \"/platepeek selftest\" runs diagnostics.",
         });
+        devBridge = new DevBridge(
+            "PlatePeek",
+            () => new
+            {
+                inspectorOpen = Inspector.IsOpen,
+                showSettings = Inspector.ShowSettings,
+                pinned = Inspector.Pinned,
+                Config.AutoOpen,
+                Config.DockToPlate,
+                Config.IgnoreOwnPlate,
+                Config.DebugDumps,
+                probeEnabled = Probe.Enabled,
+                changelogOpen = changelogWindow.IsOpen,
+                lastSeen = Config.LastSeenVersion,
+                discordDismissed = Config.DiscordNoticeDismissed,
+                showHeaderLinks = Config.ShowHeaderLinks,
+                latest = Capture.Latest is { } latest
+                    ? new { latest.Name, latest.WorldName, latest.IsSelf, latest.CapturedAt }
+                    : null,
+            },
+            new Dictionary<string, Action>
+            {
+                ["open"] = () => Inspector.IsOpen = true,
+                ["close"] = () => Inspector.IsOpen = false,
+                ["trace-on"] = () => Config.DebugDumps = true,
+                ["trace-off"] = () => Config.DebugDumps = false,
+                ["selftest"] = Diagnostics.RunSelfTest,
+                ["probe"] = Probe.Toggle,
+                ["changelog"] = () => changelogWindow.Show([]),
+                ["close-changelog"] = () => changelogWindow.IsOpen = false,
+                ["discord-reset"] = () => Config.DiscordNoticeDismissed = false,
+            });
 
         Services.PluginInterface.UiBuilder.Draw += WindowSystem.Draw;
         Services.PluginInterface.UiBuilder.OpenConfigUi += OnOpenConfigUi;
@@ -185,8 +234,29 @@ public sealed class Plugin : IDalamudPlugin
 
     private void OnOpenMainUi() => Inspector.Toggle();
 
+    private static IReadOnlyList<Release> LoadChangelog()
+    {
+        using var stream = typeof(Plugin).Assembly.GetManifestResourceStream("CHANGELOG.md");
+        if (stream is null)
+            return [];
+
+        using var reader = new StreamReader(stream);
+        return Changelog.Parse(reader.ReadToEnd());
+    }
+
+    private static void MarkSeen(Configuration config, Version seen)
+    {
+        var version = seen.ToString();
+        if (config.LastSeenVersion == version)
+            return;
+
+        config.LastSeenVersion = version;
+        config.Save();
+    }
+
     public void Dispose()
     {
+        devBridge.Dispose();
         Services.PluginInterface.UiBuilder.Draw -= WindowSystem.Draw;
         Services.PluginInterface.UiBuilder.OpenConfigUi -= OnOpenConfigUi;
         Services.PluginInterface.UiBuilder.OpenMainUi -= OnOpenMainUi;

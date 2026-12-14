@@ -17,6 +17,7 @@ public class InspectorWindow : Window
     private readonly Configuration config;
     private System.Numerics.Vector2 size;
     private float kofiButtonWidth;
+    private float discordButtonWidth;
     private bool dockPending;
     private string favoriteName = "";
 
@@ -117,6 +118,15 @@ public class InspectorWindow : Window
         if (ShowSettings)
             DrawSettings();
 
+        if (!config.DiscordNoticeDismissed)
+            DiscordNotice.Draw(
+                config,
+                "We now have a Discord!",
+                "Help, ideas and release news for all of Vali's plugins.",
+                "Join",
+                ImGui.GetContentRegionAvail().X,
+                markNew: false);
+
         if (view == null)
         {
             ImGui.TextColored(Theme.Muted, "No plate captured yet. Open someone's adventurer plate.");
@@ -131,20 +141,14 @@ public class InspectorWindow : Window
         ImGui.TextColored(Theme.Muted, $"Lv{s.Level} {view.JobName}" + (view.TitleName.Length > 0 ? $" <{view.TitleName}>" : ""));
         var style = ImGui.GetStyle();
         var pinWidth = ImGui.GetFrameHeight() + style.ItemInnerSpacing.X + ImGui.CalcTextSize("Pin").X;
-        var clusterWidth = pinWidth + (kofiButtonWidth > 0 ? kofiButtonWidth + style.ItemSpacing.X : 0);
+        var linksWidth = kofiButtonWidth + discordButtonWidth + (style.ItemSpacing.X * 2);
+        var clusterWidth = pinWidth + (config.ShowHeaderLinks && kofiButtonWidth > 0 ? linksWidth : 0);
         ImGui.SameLine(Math.Max(ImGui.GetCursorPosX(), ImGui.GetContentRegionMax().X - clusterWidth));
         var pinned = Pinned;
         if (ImGui.Checkbox("Pin", ref pinned))
             Pinned = pinned;
-        ImGui.SameLine();
-        if (ImGuiComponents.IconButtonWithText(Dalamud.Interface.FontAwesomeIcon.Coffee, "Support",
-            new System.Numerics.Vector4(1.0f, 0.35f, 0.35f, 0.9f),
-            new System.Numerics.Vector4(1.0f, 0.25f, 0.25f, 1.0f),
-            new System.Numerics.Vector4(1.0f, 0.35f, 0.35f, 0.75f)))
-        {
-            Dalamud.Utility.Util.OpenLink("https://ko-fi.com/valiice");
-        }
-        kofiButtonWidth = ImGui.GetItemRectSize().X;
+        if (config.ShowHeaderLinks)
+            DrawLinks();
         if (s.WasResetDueToFantasia)
             ImGui.TextColored(Theme.Amber, "Plate was reset by Fantasia.");
 
@@ -247,6 +251,25 @@ public class InspectorWindow : Window
             IsOpen = false;
     }
 
+    private void DrawLinks()
+    {
+        ImGui.SameLine();
+        if (ImGuiComponents.IconButtonWithText(Dalamud.Interface.FontAwesomeIcon.Coffee, "Support",
+            new System.Numerics.Vector4(1.0f, 0.35f, 0.35f, 0.9f),
+            new System.Numerics.Vector4(1.0f, 0.25f, 0.25f, 1.0f),
+            new System.Numerics.Vector4(1.0f, 0.35f, 0.35f, 0.75f)))
+        {
+            Dalamud.Utility.Util.OpenLink("https://ko-fi.com/valiice");
+        }
+        kofiButtonWidth = ImGui.GetItemRectSize().X;
+        ImGui.SameLine();
+        if (Theme.DiscordButton("Discord"))
+            Dalamud.Utility.Util.OpenLink(Theme.DiscordLink);
+        discordButtonWidth = ImGui.GetItemRectSize().X;
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Join Vali's Plugins on Discord: help, ideas and release news.");
+    }
+
     private void DrawSettings()
     {
         Toggle("Auto-open inspector when viewing a plate", config.AutoOpen, v => config.AutoOpen = v, null);
@@ -260,6 +283,7 @@ public class InspectorWindow : Window
         }
         Toggle("Write debug dumps", config.DebugDumps, v => config.DebugDumps = v,
             "Saves each captured plate as JSON in the plugin config folder (dumps/). Newest 20 are kept.");
+        Toggle("Show Support and Discord buttons", config.ShowHeaderLinks, v => config.ShowHeaderLinks = v, null);
         ImGui.Dummy(new System.Numerics.Vector2(0, 4 * ImGuiHelpers.GlobalScale));
     }
 
