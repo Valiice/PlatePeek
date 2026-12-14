@@ -5,6 +5,7 @@
 [![GitHub License](https://img.shields.io/github/license/Valiice/PlatePeek?style=flat-square&color=orange)](LICENSE.md)
 [![GitHub Issues](https://img.shields.io/github/issues/Valiice/PlatePeek?style=flat-square)](https://github.com/Valiice/PlatePeek/issues)
 [![Download Latest Zip](https://img.shields.io/badge/Download-Latest%20Zip-blue?style=flat-square)](https://github.com/Valiice/PlatePeek/releases/latest/download/PlatePeek.zip)
+[![Discord](https://img.shields.io/badge/Discord-Join-5865F2?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/YkzcRQ4Ynf)
 
 Dalamud plugin that shows you how any adventurer plate was made, and lets you copy it.
 
